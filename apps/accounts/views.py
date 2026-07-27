@@ -1,4 +1,4 @@
-from django.http.multipartparser import MultiPartParser
+from rest_framework.parsers import MultiPartParser
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
