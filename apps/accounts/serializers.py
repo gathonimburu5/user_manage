@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from .validators import validate_password_stregth
-from .models import User
+from .models import User, Role, Permission
 from django.contrib.auth import authenticate
 from apps.common.utils import validate_profile_picture
 
@@ -192,4 +192,44 @@ class AdminUpdateUserSerializer(serializers.ModelSerializer):
             "gender",
             "date_of_birth",
             "address",
+        )
+
+class PermissionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Permission
+        fields = (
+            "id",
+            "module",
+            "code",
+            "name",
+            "description",
+            "is_active",
+        )
+
+        read_only_fields = (
+            "id"
+        )
+
+class RoleSerializer(serializers.ModelSerializer):
+    permissions = PermissionSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Role
+
+        fields = (
+            "id",
+            "name",
+            "description",
+            "permissions",
+            "is_system",
+            "is_active",
+            "created_at",
+            "updated_at",
+        )
+
+        read_only_fields = (
+            "id",
+            "is_system",
+            "created_at",
+            "updated_at",
         )
