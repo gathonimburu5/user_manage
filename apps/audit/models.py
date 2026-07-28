@@ -11,7 +11,10 @@ class AuditAction(models.TextChoices):
     USER_CREATED = "USER_CREATED", "User Created"
     USER_UPDATED = "USER_UPDATED", "User Updated"
     USER_DELETED = "USER_DELETED", "User Deleted"
-
+    USER_ACTIVATED = "USER_ACTIVATED", "User Activated"
+    USER_DEACTIVATED = "USER_DEACTIVATED", "User Deactivated"
+    USER_LOCKED = "USER_LOCKED", "User Locked"
+    USER_UNLOCKED = "USER_UNLOCKED", "User Unlocked"
 
 class AuditLog(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="audit_logs")

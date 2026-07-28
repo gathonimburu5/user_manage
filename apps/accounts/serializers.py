@@ -102,7 +102,7 @@ class ResetPasswordSerializer(serializers.Serializer):
     password = serializers.CharField(validators=[validate_password_stregth])
 
 class UserListSerializer(serializers.ModelSerializer):
-    rules = serializers.SerializerMethodField()
+    roles = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -160,3 +160,36 @@ class UserDetailsSerializer(serializers.ModelSerializer):
             }
             for role in obj.roles.all() if role.is_active
         ]
+
+class AdminCreateUserSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True, min_length=8)
+
+    class Meta:
+        model = User
+        fields = (
+            "email",
+            "password",
+            "first_name",
+            "last_name",
+            "phone_number",
+            "gender",
+            "date_of_birth",
+            "address",
+        )
+
+    def validate_email(self, value):
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("A user with this email address already exists.")
+        return value
+
+class AdminUpdateUserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = (
+            "first_name",
+            "last_name",
+            "phone_number",
+            "gender",
+            "date_of_birth",
+            "address",
+        )

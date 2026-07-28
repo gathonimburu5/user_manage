@@ -11,7 +11,13 @@ from .views import (
     DeleteProfilePictureAPIView,
     ChangePasswordAPIView,
     ForgotPasswordAPIView,
-    ResetPasswordAPIView
+    ResetPasswordAPIView,
+    UserListCreateAPIView,
+    UserDetailAPIView,
+    ActivateUserAPIViews,
+    DeactivateUserAPIView,
+    LockUserAPIView,
+    UnlockUserAPIView,
 )
 
 urlpatterns = [
@@ -27,4 +33,10 @@ urlpatterns = [
     path("change-password/", ChangePasswordAPIView.as_view()),
     path("forgot-password/", ForgotPasswordAPIView.as_view()),
     path("reset-password/", ResetPasswordAPIView.as_view()),
+    path("users/", UserListCreateAPIView.as_view(), name="user-list-create"),
+    path("users/<int:pk>/", UserDetailAPIView.as_view(), name="user-detail"),
+    path("users/<int:pk>/activate/", ActivateUserAPIViews.as_view(), name="user-activate"),
+    path("users/<int:pk>/deactivate/", DeactivateUserAPIView.as_view(), name="user-deactivate"),
+    path("users/<int:pk>/lock/", LockUserAPIView.as_view(), name="user-lock"),
+    path("users/<int:pk>/unlock/", UnlockUserAPIView.as_view(), name="user-unlock"),
 ]
