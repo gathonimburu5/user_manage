@@ -100,3 +100,63 @@ class ForgotPasswordSerializer(serializers.Serializer):
 class ResetPasswordSerializer(serializers.Serializer):
     token = serializers.UUIDField()
     password = serializers.CharField(validators=[validate_password_stregth])
+
+class UserListSerializer(serializers.ModelSerializer):
+    rules = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = (
+            "id",
+            "email",
+            "first_name",
+            "last_name",
+            "phone_number",
+            "is_active",
+            "is_locked",
+            "is_deleted",
+            "is_email_verified",
+            "roles",
+            "created_at",
+        )
+
+    def get_roles(self, obj):
+        return [
+            role.name for role in obj.roles.all() if role.is_active
+        ]
+
+class UserDetailsSerializer(serializers.ModelSerializer):
+    roles = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = (
+            "id",
+            "email",
+            "first_name",
+            "last_name",
+            "phone_number",
+            "gender",
+            "date_of_birth",
+            "address",
+            "profile_picture",
+            "is_active",
+            "is_locked",
+            "is_deleted",
+            "is_email_verified",
+            "failed_login_attempts",
+            "last_login",
+            "last_login_ip",
+            "roles",
+            "created_at",
+            "updated_at",
+        )
+
+    def get_roles(self, obj):
+        return [
+            {
+                "id": role.id,
+                "name": role.name
+            }
+            for role in obj.roles.all() if role.is_active
+        ]

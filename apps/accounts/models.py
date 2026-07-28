@@ -5,6 +5,29 @@ import uuid
 from datetime import timedelta
 from django.utils import timezone
 
+class Permission(models.Model):
+    module = models.CharField(max_length=100)
+    code = models.CharField(max_length=100, unique=True)
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["module", "name"]
+
+    def __str__(self):
+        return self.code
+    
+class Role(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+    permissions = models.ManyToManyField(Permission, blank=True, related_name="roles",)
+    is_system = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name
 
 class User(AbstractUser):
     username = None
@@ -15,6 +38,9 @@ class User(AbstractUser):
     gender = models.CharField(max_length=20, blank=True)
     address = models.TextField(blank=True)
     is_email_verified = models.BooleanField(default=False)
+    is_locked = models.BooleanField(default=False)
+    is_deleted = models.BooleanField(default=False)
+    roles = models.ManyToManyField(Role, blank=True, related_name="users")
     failed_login_attempts = models.PositiveIntegerField(default=0)
     last_login_ip = models.GenericIPAddressField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -47,24 +73,6 @@ class PasswordResetToken(models.Model):
     def __str__(self):
         return f"{self.user.email}"
 
-class Permission(models.Model):
-    module = models.CharField(max_length=100)
-    code = models.CharField(max_length=100, unique=True)
-    name = models.CharField(max_length=100)
-    description = models.TextField(blank=True)
 
-    class Meta:
-        ordering = ["module", "name"]
 
-    def __str__(self):
-        return self.code
 
-class Role(models.Model):
-    name = models.CharField(max_length=100, unique=True)
-    description = models.TextField(blank=True)
-    permissions = models.ManyToManyField(Permission, blank=True, related_name="roles",)
-    is_system = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    def __str__(self):
-        return self.name
