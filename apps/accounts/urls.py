@@ -18,6 +18,11 @@ from .views import (
     DeactivateUserAPIView,
     LockUserAPIView,
     UnlockUserAPIView,
+    RoleListCreateAPIView,
+    RoleDetailAPIView,
+    PermissionListAPIView,
+    AssignUserRoleAPIView,
+    RemoveUserRoleAPIView
 )
 
 urlpatterns = [
@@ -39,4 +44,9 @@ urlpatterns = [
     path("users/<int:pk>/deactivate/", DeactivateUserAPIView.as_view(), name="user-deactivate"),
     path("users/<int:pk>/lock/", LockUserAPIView.as_view(), name="user-lock"),
     path("users/<int:pk>/unlock/", UnlockUserAPIView.as_view(), name="user-unlock"),
+    path("roles/", RoleListCreateAPIView.as_view(), name="role-list-create"),
+    path("roles/<int:pk>/", RoleDetailAPIView.as_view(), name="role-detail"),
+    path("permissions/", PermissionListAPIView.as_view(), name="permission-list"),
+    path("users/<int:user_id>/roles/", AssignUserRoleAPIView.as_view(), name="user-role-assign"),
+    path("users/<int:user_id>/roles/<int:role_id>/", AssignUserRoleAPIView.as_view(), name="user-role-remove"),
 ]

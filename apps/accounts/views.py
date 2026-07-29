@@ -2,7 +2,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
-from .models import User
+from .models import User, Role, Permission
 from .serializers import (
     RegisterSerializer,
     UserSerializer,
@@ -19,11 +19,18 @@ from .serializers import (
     UserDetailsSerializer,
     AdminCreateUserSerializer,
     AdminUpdateUserSerializer,
+    RoleSerializer,
+    RoleCreateSerializer,
+    RoleUpdateSerializer,
+    PermissionSerializer,
+    AssignRoleSerializer,
 )
 from services.user_services import UserServices, UserAdminServices
 from services.auth_service import AuthService
 from services.profile_service import ProfileService
 from services.password_service import PasswordService
+from services.rbac_service import RBACService
+from .permissions import HasPermission
 from apps.common.responses import ApiResponse
 from drf_spectacular.utils import extend_schema
 
@@ -114,7 +121,11 @@ class ResetPasswordAPIView(APIView):
         return ApiResponse.success(message="Password reset successfully.")
 
 class UserListCreateAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [HasPermission]
+    permission_codes = {
+        "GET":"users.view",
+        "POST":"users.create"
+    }
 
     @extend_schema(responses={200: UserListSerializer(many=True)}, operation_id="users_list")
     def get(self, request):
@@ -130,7 +141,13 @@ class UserListCreateAPIView(APIView):
         return ApiResponse.success(message="user created successfully", data=UserDetailsSerializer(user).data, status_code=status.HTTP_201_CREATED)
 
 class UserDetailAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [HasPermission]
+    permission_codes = {
+        "GET": "users.view",
+        "PUT": "users.update",
+        "PATCH": "users.update",
+        "DELETE": "users.delete",
+    }
     def get_object(self, pk):
         return User.objects.filter(pk=pk, is_deleted=False,).prefetch_related("roles").first()
 
@@ -161,7 +178,11 @@ class UserDetailAPIView(APIView):
         return ApiResponse.success(message="user deleted successfully.")
 
 class DeactivateUserAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [HasPermission]
+    permission_codes = {
+        "PATCH": "users.deactivate"
+    }
+
     @extend_schema(request=None, responses={200: None}, operation_id="user_deactivate")
     def patch(self, request, pk):
         user = User.objects.filter(pk=pk, is_deleted=False,).first()
@@ -171,7 +192,11 @@ class DeactivateUserAPIView(APIView):
         return ApiResponse.success(message="user deactivated successfully.")
 
 class ActivateUserAPIViews(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [HasPermission]
+    permission_codes = {
+        "PATCH": "users.activate"
+    }
+
     @extend_schema(request=None, responses={200: None}, operation_id="user_activate")
     def patch(self, request, pk):
         user = User.objects.filter(pk=pk, is_deleted=False,).first()
@@ -181,7 +206,11 @@ class ActivateUserAPIViews(APIView):
         return ApiResponse.success(message="user activated successfully.")
 
 class LockUserAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [HasPermission]
+    permission_codes = {
+        "PATCH": "users.lock"
+    }
+
     @extend_schema(request=None, responses={200: None}, operation_id="user_locked")
     def patch(self, request, pk):
         user = User.objects.filter(pk=pk, is_deleted=False).first()
@@ -191,7 +220,11 @@ class LockUserAPIView(APIView):
         return ApiResponse.success(message="user locked successfully.")
 
 class UnlockUserAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [HasPermission]
+    permission_codes = {
+        "PATCH": "users.unlock"
+    }
+
     @extend_schema(request=None, responses={200: None}, operation_id="user_unlocked")
     def patch(self, request, pk):
         user = User.objects.filter(pk=pk, is_deleted=False).first()
@@ -199,6 +232,126 @@ class UnlockUserAPIView(APIView):
             return ApiResponse.error(message="user not found.", status_code=status.HTTP_404_NOT_FOUND)
         UserAdminServices.unlock_user(request, user)
         return ApiResponse.success(message="user unlocked successfully.")
+
+class RoleListCreateAPIView(APIView):
+    permission_classes = [HasPermission]
+    permission_code = {
+        "GET": "roles.view",
+        "POST": "roles.create",
+    }
+
+    @extend_schema(responses={200: RoleSerializer(many=True)}, operation_id="roles")
+    def get(self, request):
+        roles = Role.objects.filter(is_active=True).prefetch_related("permissions")
+        serializer = RoleSerializer(roles, many=True)
+        return ApiResponse.success(message="Roles retrieved successfully.", data=serializer.data)
+
+    @extend_schema(request=RoleCreateSerializer, responses={200: RoleSerializer}, operation_id="role_create")
+    def post(self, request):
+        serializer = RoleCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        role = RBACService.create_role(**serializer.validated_data)
+        return ApiResponse.success(message="role created successfully.", data=RoleSerializer(role).data, status_code=status.HTTP_201_CREATED)
+
+class RoleDetailAPIView(APIView):
+    permission_classes = [HasPermission]
+    permission_codes = {
+        "GET": "roles.view",
+        "PUT": "roles.update",
+        "PATCH": "roles.update",
+        "DELETE": "roles.delete"
+    }
+
+    def get_roles(self, pk):
+        return Role.objects.filter(pk=pk).prefetch_related("permissions").first()
+
+    @extend_schema(responses={200: RoleSerializer}, operation_id="role-detail")
+    def get(self, request, pk):
+        role = self.get_roles(pk)
+        if not role:
+            return ApiResponse.error(message="role not found.", status_code=status.HTTP_404_NOT_FOUND)
+        return ApiResponse.success(data=RoleSerializer(role).data,)
+
+    @extend_schema(request=RoleUpdateSerializer, responses={200: RoleSerializer}, operation_id="role_update")
+    def put(self, request, pk):
+        role = self.get_roles(pk)
+        if not role:
+            return ApiResponse.error(message="role not found.", status_code=status.HTTP_404_NOT_FOUND)
+        if role.is_system:
+            return ApiResponse.error(message="system role cannot be modified.", status_code=status.HTTP_403_FORBIDDEN)
+        serializer = RoleUpdateSerializer(role, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        role = RBACService.update_role(role, **serializer.validated_data)
+        return ApiResponse.success(message="role updated successfully.", data=RoleSerializer(role).data, status_code=status.HTTP_200_OK)
+
+    @extend_schema(request=RoleUpdateSerializer, responses={200: RoleSerializer}, operation_id="role_patch")
+    def patch(self, request, pk):
+        role = self.get_roles(pk)
+        if not role:
+            return ApiResponse.error(message="role not found.", status_code=status.HTTP_404_NOT_FOUND)
+        if role.is_system:
+            return ApiResponse.error(message="system role cannot be modified", status_code=status.HTTP_403_FORBIDDEN)
+        serializer = RoleUpdateSerializer(role, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        role = RBACService.update_role(role, **serializer.validated_data)
+        return ApiResponse.success(message="role updated successfully.", data=RoleSerializer(role).data, status_code=status.HTTP_200_OK)
+
+    @extend_schema(request=None, responses={200: None}, operation_id="role_delete")
+    def delete(self, request, pk):
+        role = self.get_roles(pk)
+        if not role:
+            return ApiResponse.error(message="role not found.", status_code=status.HTTP_404_NOT_FOUND)
+        try:
+            RBACService.delete_role(role)
+        except ValueError as exc:
+            return ApiResponse.error(message=str(exc), status_code=status.HTTP_403_FORBIDDEN)
+        return ApiResponse.success(message="delete successfully.", status_code=status.HTTP_200_OK)
+
+class PermissionListAPIView(APIView):
+    permission_classes = [HasPermission]
+    permission_codes = {
+        "GET":"permission.view"
+    }
+
+    @extend_schema(responses={200: PermissionSerializer}, operation_id="permission_view")
+    def get(self, request):
+        permissions = Permission.objects.filter(is_active=True)
+        serializer = PermissionSerializer(permissions, many=True)
+        return ApiResponse.success(message="permissions retrieved successfully.", data=serializer.data)
+
+class AssignUserRoleAPIView(APIView):
+    permission_classes = [HasPermission]
+    permission_codes = {
+        "POST":"roles.assign"
+    }
+
+    @extend_schema(request=AssignRoleSerializer, responses={200: None}, operation_id="role_assign")
+    def post(self, request, user_id):
+        user = User.objects.filter(id=user_id, is_deleted=False).first()
+        if not user:
+            return ApiResponse.error(message="user not found.", status_code=status.HTTP_404_NOT_FOUND)
+        serializer = AssignRoleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        role = serializer.validated_data["role"]
+        RBACService.assign_role(user, role)
+        return ApiResponse.success(message="role assigned successfully.", status_code=status.HTTP_201_CREATED)
+
+class RemoveUserRoleAPIView(APIView):
+    permission_classes = [HasPermission]
+    permission_codes = {
+        "DELETE":"roles.assign"
+    }
+
+    @extend_schema(request=None, responses={200: None}, operation_id="role_remove")
+    def delete(self, request, user_id, role_id):
+        user = User.objects.filter(id=user_id, is_deleted=True).first()
+        if not user:
+            return ApiResponse.error(message="user not found.", status_code=status.HTTP_404_NOT_FOUND)
+        role = Role.objects.filter(id=role_id, is_active=True).first()
+        if not role:
+            return ApiResponse.error(message="role not found.", status_code=status.HTTP_404_NOT_FOUND)
+        RBACService.remove_role(user, role)
+        return ApiResponse.success(message="role removed successfully.", status_code=status.HTTP_200_OK)
 
 
 

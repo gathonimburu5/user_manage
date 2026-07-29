@@ -9,7 +9,8 @@ class HasPermission(BasePermission):
             return False
         if request.user.is_superuser:
             return True
-        permission_code = getattr(view, "permission_code", None)
+        permission_codes = getattr(view, "permission_code", {})
+        permission_code = permission_codes.get(request.method)
         if not permission_code:
             return False
         return request.user.roles.filter(is_active=True, permission__code=permission_code, permissions__is_active=True,).exists()

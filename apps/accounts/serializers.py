@@ -207,7 +207,7 @@ class PermissionSerializer(serializers.ModelSerializer):
         )
 
         read_only_fields = (
-            "id"
+            "id",
         )
 
 class RoleSerializer(serializers.ModelSerializer):
@@ -233,3 +233,33 @@ class RoleSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
+
+class RoleCreateSerializer(serializers.ModelSerializer):
+    permission_ids = serializers.PrimaryKeyRelatedField(many=True, queryset=Permission.objects.filter(is_active=True), source="permissions", required=False)
+    class Meta:
+        model = Role
+        fields = (
+            "name",
+            "description",
+            "permission_ids",
+        )
+
+    def validate_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Role name is required.")
+        return value
+
+class RoleUpdateSerializer(serializers.ModelSerializer):
+    permission_ids = serializers.PrimaryKeyRelatedField(many=True, queryset=Permission.objects.filter(is_active=True), source="permissions", required=False)
+    class Meta:
+        model = Role
+        fields = (
+            "name",
+            "description",
+            "permission_ids",
+            "is_active",
+        )
+
+class AssignRoleSerializer(serializers.Serializer):
+    role_id = serializers.PrimaryKeyRelatedField(queryset=Role.objects.filter(is_active=True), source="role")
