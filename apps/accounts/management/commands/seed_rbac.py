@@ -38,6 +38,7 @@ class Command(BaseCommand):
             defaults={
                 "description": ("Full system access."),
                 "is_system": True,
+                "priority": 100,
             }
         )
 
@@ -48,6 +49,7 @@ class Command(BaseCommand):
             defaults={
                 "description": ("System Administrator."),
                 "is_system": True,
+                "priority": 80,
             }
         )
 
@@ -76,6 +78,7 @@ class Command(BaseCommand):
             defaults={
                 "description": ("Manager Access."),
                 "is_system": True,
+                "priority": 60,
             }
         )
 
@@ -95,6 +98,7 @@ class Command(BaseCommand):
             defaults={
                 "description": "Basic user access.",
                 "is_system": True,
+                "priority": 20
             }
         )
 

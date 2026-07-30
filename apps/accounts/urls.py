@@ -48,5 +48,5 @@ urlpatterns = [
     path("roles/<int:pk>/", RoleDetailAPIView.as_view(), name="role-detail"),
     path("permissions/", PermissionListAPIView.as_view(), name="permission-list"),
     path("users/<int:user_id>/roles/", AssignUserRoleAPIView.as_view(), name="user-role-assign"),
-    path("users/<int:user_id>/roles/<int:role_id>/", AssignUserRoleAPIView.as_view(), name="user-role-remove"),
+    path("users/<int:user_id>/roles/<int:role_id>/", RemoveUserRoleAPIView.as_view(), name="user-role-remove"),
 ]

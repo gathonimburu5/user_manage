@@ -26,6 +26,7 @@ from .serializers import (
     AssignRoleSerializer,
 )
 from services.user_services import UserServices, UserAdminServices
+from services.authorization_service import AuthorizationService
 from services.auth_service import AuthService
 from services.profile_service import ProfileService
 from services.password_service import PasswordService
@@ -33,6 +34,7 @@ from services.rbac_service import RBACService
 from .permissions import HasPermission
 from apps.common.responses import ApiResponse
 from drf_spectacular.utils import extend_schema
+from apps.common.pagination import StandardPagination
 
 class RegisterAPIView(APIView):
     permission_classes = [AllowAny]
@@ -126,9 +128,14 @@ class UserListCreateAPIView(APIView):
         "GET":"users.view",
         "POST":"users.create"
     }
+    pagination_class = StandardPagination
 
     @extend_schema(responses={200: UserListSerializer(many=True)}, operation_id="users_list")
     def get(self, request):
+        search = request.query_params.get("search")
+        is_active = request.query_params.get("is_active")
+        is_locked = request.query_params.get("is_locked")
+        ordering  = request.query_params.get("ordering", "-created_at")
         users = User.objects.filter(is_deleted=False).prefetch_related("roles")
         serializer = UserListSerializer(users, many=True)
         return ApiResponse.success(message="users retrieved successfully.", data=serializer.data)
@@ -164,6 +171,10 @@ class UserDetailAPIView(APIView):
         user = self.get_object(pk)
         if not user:
             return ApiResponse.error(message="user not found", status_code=status.HTTP_404_NOT_FOUND)
+
+        if not AuthorizationService.can_manage_user(request.user, user):
+            return ApiResponse.error(message="You are not authorized to manage this user.", status_code=status.HTTP_403_FORBIDDEN)
+
         serializer = AdminUpdateUserSerializer(user, data=request.data,)
         serializer.is_valid(raise_exception=True)
         user = UserAdminServices.update_user(user, request, serializer.validated_data)
@@ -174,8 +185,12 @@ class UserDetailAPIView(APIView):
         user = self.get_object(pk)
         if not user:
             return ApiResponse.error(message="user not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+        if not AuthorizationService.can_manage_user(request.user, user):
+            return ApiResponse.error(message="You are not authorized to delete this user.", status_code=status.HTTP_403_FORBIDDEN)
+
         UserAdminServices.soft_delete_user(request, user)
-        return ApiResponse.success(message="user deleted successfully.")
+        return ApiResponse.success(message="user deleted successfully.", status_code=status.HTTP_200_OK)
 
 class DeactivateUserAPIView(APIView):
     permission_classes = [HasPermission]
@@ -188,6 +203,10 @@ class DeactivateUserAPIView(APIView):
         user = User.objects.filter(pk=pk, is_deleted=False,).first()
         if not user:
             return ApiResponse.error(message="user not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+        if not AuthorizationService.can_manage_user(request.user, user):
+            return ApiResponse.error(message="You are not authorized to deactivate this user", status_code=status.HTTP_403_FORBIDDEN)
+
         UserAdminServices.deactivate_user(request, user)
         return ApiResponse.success(message="user deactivated successfully.")
 
@@ -202,6 +221,10 @@ class ActivateUserAPIViews(APIView):
         user = User.objects.filter(pk=pk, is_deleted=False,).first()
         if not user:
             return ApiResponse.error(message="user not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+        if not AuthorizationService.can_manage_user(request.user, user):
+            return ApiResponse.error(message="You are not authorized to activate this user", status_code=status.HTTP_403_FORBIDDEN)
+
         UserAdminServices.activate_user(request, user)
         return ApiResponse.success(message="user activated successfully.")
 
@@ -216,6 +239,10 @@ class LockUserAPIView(APIView):
         user = User.objects.filter(pk=pk, is_deleted=False).first()
         if not user:
             return ApiResponse.error(message="user not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+        if not AuthorizationService.can_manage_user(request.user, user):
+            return ApiResponse.error(message="You are not authorized to lock this user", status_code=status.HTTP_403_FORBIDDEN)
+
         UserAdminServices.lock_user(request, user)
         return ApiResponse.success(message="user locked successfully.")
 
@@ -230,6 +257,10 @@ class UnlockUserAPIView(APIView):
         user = User.objects.filter(pk=pk, is_deleted=False).first()
         if not user:
             return ApiResponse.error(message="user not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+        if not AuthorizationService.can_manage_user(request.user, user):
+            return ApiResponse.error(message="You are not authorized to unlock this user", status_code=status.HTTP_403_FORBIDDEN)
+
         UserAdminServices.unlock_user(request, user)
         return ApiResponse.success(message="user unlocked successfully.")
 
@@ -279,6 +310,8 @@ class RoleDetailAPIView(APIView):
             return ApiResponse.error(message="role not found.", status_code=status.HTTP_404_NOT_FOUND)
         if role.is_system:
             return ApiResponse.error(message="system role cannot be modified.", status_code=status.HTTP_403_FORBIDDEN)
+        if not AuthorizationService.can_modify_role(request.user, role):
+            return ApiResponse.error(message="You cannot modify a role equal to or higher than your own privilege level.", status_code=status.HTTP_403_FORBIDDEN)
         serializer = RoleUpdateSerializer(role, data=request.data)
         serializer.is_valid(raise_exception=True)
         role = RBACService.update_role(role, **serializer.validated_data)
@@ -291,6 +324,8 @@ class RoleDetailAPIView(APIView):
             return ApiResponse.error(message="role not found.", status_code=status.HTTP_404_NOT_FOUND)
         if role.is_system:
             return ApiResponse.error(message="system role cannot be modified", status_code=status.HTTP_403_FORBIDDEN)
+        if not AuthorizationService.can_modify_role(request.user, role):
+            return ApiResponse.error(message="You cannot modify a role equal to or higher than your own privilege level.", status_code=status.HTTP_403_FORBIDDEN)
         serializer = RoleUpdateSerializer(role, data=request.data)
         serializer.is_valid(raise_exception=True)
         role = RBACService.update_role(role, **serializer.validated_data)
@@ -301,6 +336,8 @@ class RoleDetailAPIView(APIView):
         role = self.get_roles(pk)
         if not role:
             return ApiResponse.error(message="role not found.", status_code=status.HTTP_404_NOT_FOUND)
+        if not AuthorizationService.can_modify_role(request.user, role):
+            return ApiResponse.error(message="You cannot modify a role equal to or higher than your own privilege level.", status_code=status.HTTP_403_FORBIDDEN)
         try:
             RBACService.delete_role(role)
         except ValueError as exc:
@@ -330,9 +367,19 @@ class AssignUserRoleAPIView(APIView):
         user = User.objects.filter(id=user_id, is_deleted=False).first()
         if not user:
             return ApiResponse.error(message="user not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+        if user.id == request.user.id:
+            return ApiResponse.error(message="You cannot modify your own roles", status_code=status.HTTP_403_FORBIDDEN)
+
         serializer = AssignRoleSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         role = serializer.validated_data["role"]
+        if not AuthorizationService.can_manage_user(request.user, user):
+            return ApiResponse.error(message="You are not authorized to manage this user.", status_code=status.HTTP_403_FORBIDDEN)
+
+        if not AuthorizationService.can_assign_role(request.user, role):
+            return ApiResponse.error(message="You cannot assign a role equal to or higher than your own privilege level.", status_code=status.HTTP_403_FORBIDDEN)
+
         RBACService.assign_role(user, role)
         return ApiResponse.success(message="role assigned successfully.", status_code=status.HTTP_201_CREATED)
 
